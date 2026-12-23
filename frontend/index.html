@@ -418,13 +418,28 @@
                   </div>
 
                   <div>
-                    <label for="f-country" class="block text-xs font-medium text-slate-300 mb-1.5">Country</label>
-                    <select id="f-country" name="Country" class="aqua-input" required>
-                      <option value="Canada">Canada</option>
-                      <option value="England">England</option>
-                      <option value="Ireland">Ireland</option>
-                      <option value="USA">USA</option>
-                    </select>
+                    <label for="f-country" class="block text-xs font-medium text-slate-300 mb-1.5">
+                      Country <span class="text-slate-500 font-normal">(select or type custom)</span>
+                    </label>
+                    <input
+                      id="f-country"
+                      name="Country"
+                      type="text"
+                      list="countryOptions"
+                      value="Canada"
+                      placeholder="Select or type e.g. Pakistan"
+                      autocomplete="off"
+                      maxlength="64"
+                      class="aqua-input"
+                      required
+                    />
+                    <datalist id="countryOptions">
+                      <option value="Canada"></option>
+                      <option value="England"></option>
+                      <option value="Ireland"></option>
+                      <option value="USA"></option>
+                      <option value="Pakistan"></option>
+                    </datalist>
                   </div>
 
                   <div>

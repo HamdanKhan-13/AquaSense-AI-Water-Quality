@@ -357,12 +357,11 @@
   // Module 2: Live Prediction Form & Presets
   // -------------------------------------------------------------------------
   function populateSelects(countries, waterbodies) {
-    const cSel = document.getElementById("f-country");
+    const cList = document.getElementById("countryOptions");
     const wSel = document.getElementById("f-waterbody");
-    if (Array.isArray(countries) && countries.length) {
-      const prev = cSel.value;
-      cSel.innerHTML = countries.map((c) => `<option value="${c}">${c}</option>`).join("");
-      if (countries.includes(prev)) cSel.value = prev;
+    if (cList && Array.isArray(countries) && countries.length) {
+      const merged = [...new Set([...countries, "Pakistan"])];
+      cList.innerHTML = merged.map((c) => `<option value="${c}"></option>`).join("");
     }
     if (Array.isArray(waterbodies) && waterbodies.length) {
       const prev = wSel.value;
