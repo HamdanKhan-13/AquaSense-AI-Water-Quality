@@ -1,0 +1,456 @@
+/* ==========================================================================
+   AquaSense AI — Custom Glassmorphic Ocean-Slate Stylesheet
+   Works alongside Tailwind CSS CDN for fine-grained animations & polish.
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #020617;
+  --bg-sidebar: #0f172a;
+  --glass-bg: rgba(15, 23, 42, 0.66);
+  --glass-border: rgba(148, 163, 184, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+  --emerald: #10b981;
+  --teal: #14b8a6;
+  --amber: #f59e0b;
+  --orange: #f97316;
+  --rose: #f43f5e;
+  --cyan: #06b6d4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--bg-canvas);
+  color: #e2e8f0;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Deep ocean ambient glow backdrop */
+.ocean-bg {
+  background:
+    radial-gradient(ellipse 80% 50% at 15% 0%, rgba(16, 185, 129, 0.12), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 90% 10%, rgba(6, 182, 212, 0.11), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 55% 100%, rgba(20, 184, 166, 0.08), transparent 65%),
+    linear-gradient(180deg, #020617 0%, #070e1c 45%, #0a1424 100%);
+}
+
+/* Glassmorphic elevated card */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 20px 45px -24px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 var(--glass-highlight);
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(45, 212, 191, 0.24);
+}
+
+.glass-card-static {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 20px 45px -24px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+/* Sidebar */
+.sidebar-shell {
+  background: linear-gradient(180deg, #0f172a 0%, #0b1222 100%);
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.nav-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.72rem 0.9rem;
+  border-radius: 0.8rem;
+  color: #94a3b8;
+  font-size: 0.875rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  text-align: left;
+}
+
+.nav-btn:hover {
+  color: #f1f5f9;
+  background: rgba(148, 163, 184, 0.08);
+  border-color: rgba(148, 163, 184, 0.1);
+}
+
+.nav-btn.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.14));
+  border-color: rgba(45, 212, 191, 0.38);
+  box-shadow:
+    0 0 24px -6px rgba(20, 184, 166, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.nav-btn.active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #34d399, #22d3ee);
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.85);
+}
+
+.nav-btn.active i,
+.nav-btn.active svg {
+  color: #2dd4bf;
+}
+
+/* Section page transitions */
+.view-section {
+  display: none;
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.view-section.active {
+  display: block;
+  animation: sectionFadeIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sectionFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hero banner */
+.hero-banner {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(45, 212, 191, 0.22);
+  background: linear-gradient(125deg, #06131f 0%, #0b222e 55%, #071922 100%);
+  box-shadow: 0 24px 60px -28px rgba(6, 182, 212, 0.38);
+}
+
+.hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  opacity: 0.82;
+  pointer-events: none;
+}
+
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(95deg, rgba(2, 6, 23, 0.90) 0%, rgba(4, 15, 28, 0.65) 44%, rgba(4, 24, 34, 0.14) 100%),
+    linear-gradient(180deg, rgba(2, 6, 23, 0.15) 0%, rgba(2, 6, 23, 0.45) 100%);
+  pointer-events: none;
+}
+
+.hero-wave-svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: 64px;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Glowing status dot */
+.pulse-dot {
+  position: relative;
+  display: inline-flex;
+  width: 8px;
+  height: 8px;
+}
+
+.pulse-dot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.65;
+  animation: dotPing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.pulse-dot::after {
+  content: "";
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+@keyframes dotPing {
+  75%,
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+/* Styled Form Inputs */
+.aqua-input {
+  width: 100%;
+  padding: 0.62rem 0.85rem;
+  border-radius: 0.65rem;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+  font-size: 0.875rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  outline: none;
+}
+
+.aqua-input:focus {
+  border-color: #14b8a6;
+  background: rgba(2, 6, 23, 0.92);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.18);
+}
+
+.aqua-input option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+/* Primary action button */
+.btn-primary {
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 55%, #0284c7 100%);
+  color: #ffffff;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 26px -10px rgba(20, 184, 166, 0.75);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px -10px rgba(20, 184, 166, 0.9);
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Preset buttons */
+.preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  transition: all 0.2s ease;
+}
+
+.preset-btn:hover {
+  transform: translateY(-1px);
+}
+
+.preset-excellent:hover {
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.preset-fair:hover {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.preset-poor:hover {
+  border-color: rgba(244, 63, 94, 0.65);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+}
+
+/* Segmented toggle pills */
+.toggle-group {
+  display: inline-flex;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: rgba(2, 6, 23, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.toggle-pill {
+  padding: 0.42rem 0.9rem;
+  border-radius: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: none;
+  background: transparent;
+}
+
+.toggle-pill:hover {
+  color: #f1f5f9;
+}
+
+.toggle-pill.active {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.35), rgba(6, 182, 212, 0.28));
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.42);
+}
+
+/* Radial Quality Gauge */
+.gauge-ring {
+  transition: stroke-dashoffset 0.85s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+}
+
+/* Animated Probability Bars */
+.prob-bar-fill {
+  transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Confusion Matrix Heatmap Grid */
+.cm-grid {
+  display: grid;
+  grid-template-columns: minmax(86px, 0.9fr) repeat(5, minmax(72px, 1fr));
+  gap: 0.4rem;
+}
+
+.cm-cell {
+  position: relative;
+  border-radius: 0.65rem;
+  padding: 0.85rem 0.45rem;
+  text-align: center;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  cursor: default;
+}
+
+.cm-cell:hover {
+  transform: scale(1.045);
+  z-index: 10;
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.85);
+}
+
+.cm-tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 12px));
+  transition: opacity 0.12s ease;
+  background: rgba(2, 6, 23, 0.96);
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.9);
+  border-radius: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.cm-tooltip.visible {
+  opacity: 1;
+}
+
+/* Best Model glowing badge */
+.best-badge {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.2));
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #6ee7b7;
+  box-shadow: 0 0 16px -6px rgba(16, 185, 129, 0.65);
+}
+
+/* Custom dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #020617;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Mobile sidebar drawer */
+@media (max-width: 1023px) {
+  .sidebar-shell {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 50;
+    transform: translateX(-105%);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sidebar-shell.open {
+    transform: translateX(0);
+  }
+}
+
+.chart-box {
+  position: relative;
+  width: 100%;
+  height: 300px;
+}
+
+.chart-box-tall {
+  position: relative;
+  width: 100%;
+  height: 360px;
+}
