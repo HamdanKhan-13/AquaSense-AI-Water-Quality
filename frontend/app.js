@@ -18,6 +18,7 @@
   const SECTION_TITLES = {
     overview: "Dataset Overview",
     predict:  "Live Water Quality Prediction",
+    batch:    "Batch CSV Testing",
     models:   "Model Performance Comparison",
     roc:      "ROC Curves (One-vs-Rest)",
     matrix:   "Confusion Matrix Heatmap",
@@ -78,11 +79,17 @@
 
   // App state
   let overviewData = null;
+  let stationsRegistry = null;
+  let groundTruthSamples = [];
+  let activeGroundTruth = null;
+  let lastBatchCsv = "";
+  let lastBatchDist = null;
   let activeSection = "overview";
   let currentRocModel = "decision_tree";
   let currentCmModel = "decision_tree";
   let currentCmMode = "counts";
   const charts = {};
+  const SAVED_SAMPLES_KEY = "aquasense_custom_samples_v1";
 
   // Shared Chart.js dark defaults
   Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
@@ -392,7 +399,10 @@
   }
 
   document.querySelectorAll("[data-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    btn.addEventListener("click", () => {
+      activeGroundTruth = null;
+      applyPreset(btn.dataset.preset);
+    });
   });
 
   function renderPredictionResult(res) {
@@ -421,6 +431,24 @@
     document.getElementById("resultSummary").textContent = res.quality_meta?.summary || "";
     document.getElementById("resultAdvisory").textContent = res.quality_meta?.advisory || "";
 
+    // Ground-Truth verification badge when loaded from Dataset Ground-Truth Explorer
+    const gtBadge = document.getElementById("groundTruthBadge");
+    if (gtBadge) {
+      if (activeGroundTruth) {
+        const matched = pred.toLowerCase() === activeGroundTruth.toLowerCase();
+        gtBadge.classList.remove("hidden");
+        if (matched) {
+          gtBadge.className = "mt-2.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 shadow-lg shadow-emerald-500/15";
+          gtBadge.textContent = `✓ MATCHES ACTUAL DATASET LABEL (Ground Truth: ${activeGroundTruth})`;
+        } else {
+          gtBadge.className = "mt-2.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center bg-amber-500/20 text-amber-300 border border-amber-400/45";
+          gtBadge.textContent = `Ground Truth: ${activeGroundTruth} (Model predicted: ${pred})`;
+        }
+      } else {
+        gtBadge.classList.add("hidden");
+      }
+    }
+
     // Probability bars in quality order
     const barsEl = document.getElementById("probabilityBars");
     barsEl.innerHTML = QUALITY_ORDER.map((label) => {
@@ -444,7 +472,560 @@
         bar.style.width = bar.dataset.targetW;
       });
     });
+
+    // Explainable AI: Parameter Diagnostic Breakdown
+    if (Array.isArray(res.diagnostics) && res.diagnostics.length) {
+      renderDiagnostics(res.diagnostics);
+    }
   }
+
+  function renderDiagnostics(diagnostics) {
+    const panel = document.getElementById("diagnosticsPanel");
+    const grid = document.getElementById("diagnosticsGrid");
+    const countsEl = document.getElementById("diagnosticsCounts");
+    if (!panel || !grid) return;
+
+    const counts = { optimal: 0, elevated: 0, critical: 0 };
+    diagnostics.forEach((d) => {
+      counts[d.status] = (counts[d.status] || 0) + 1;
+    });
+
+    countsEl.innerHTML = `
+      <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Optimal: ${counts.optimal}</span>
+      <span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Elevated: ${counts.elevated}</span>
+      <span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Critical: ${counts.critical}</span>`;
+
+    const statusBadge = {
+      optimal:  "bg-emerald-500/20 text-emerald-300 border border-emerald-400/35",
+      elevated: "bg-amber-500/20 text-amber-300 border border-amber-400/35",
+      critical: "bg-rose-500/20 text-rose-300 border border-rose-400/35",
+    };
+
+    const topDrivers = new Set([
+      "Orthophosphate (mg/l)",
+      "Ammonia (mg/l)",
+      "Biochemical Oxygen Demand (mg/l)",
+      "Dissolved Oxygen (mg/l)",
+    ]);
+
+    grid.innerHTML = diagnostics
+      .map((d) => {
+        const isDriver = topDrivers.has(d.parameter);
+        return `
+          <div class="rounded-xl p-3.5 border diag-${d.status} space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-bold text-white">${d.label}</span>
+                  ${isDriver ? `<span class="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-400/30">Key Driver</span>` : ""}
+                </div>
+                <div class="text-[10px] font-mono-num text-slate-400 mt-0.5">Rank #${d.importance_rank} · ${d.importance_pct}</div>
+              </div>
+              <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${statusBadge[d.status]}">${d.status}</span>
+            </div>
+            <div class="flex items-baseline gap-1.5 font-mono-num">
+              <span class="text-lg font-extrabold text-white">${d.value}</span>
+              <span class="text-[11px] text-slate-400">${d.unit}</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug">${d.note}</p>
+            <p class="text-[10px] font-mono-num text-slate-500">${d.threshold_hint}</p>
+          </div>`;
+      })
+      .join("");
+
+    panel.classList.remove("hidden");
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // -------------------------------------------------------------------------
+  // Live Government API Station Selector + Custom Saved Samples
+  // -------------------------------------------------------------------------
+  function findCountryEntry(countryName) {
+    if (!stationsRegistry) return null;
+    const clean = countryName.replace(/\s*\[LIVE\s+API\]\s*$/i, "").trim().toLowerCase();
+    return (
+      stationsRegistry.live_api_countries.find((c) => c.country.toLowerCase() === clean) ||
+      stationsRegistry.verified_countries.find((c) => c.country.toLowerCase() === clean) ||
+      null
+    );
+  }
+
+  function updateStationDropdown(countryName) {
+    const stSel = document.getElementById("stationSelect");
+    if (!stSel) return;
+    const entry = findCountryEntry(countryName);
+    if (entry && entry.stations.length) {
+      stSel.innerHTML = entry.stations
+        .map((s) => `<option value="${s.id}">${s.name} (${s.waterbody_type})</option>`)
+        .join("");
+    } else {
+      const clean = countryName.replace(/\s*\[LIVE\s+API\]\s*$/i, "").trim() || "Custom";
+      stSel.innerHTML = `<option value="CUSTOM-BASELINE">${clean} Reference Baseline (Editable)</option>`;
+    }
+  }
+
+  function populateStationControls(reg) {
+    stationsRegistry = reg;
+    const cSel = document.getElementById("stationCountrySelect");
+    if (!cSel) return;
+
+    const liveOpts = reg.live_api_countries
+      .map((c) => `<option value="${c.country}">${c.display} — ${c.agency}</option>`)
+      .join("");
+    const verifiedOpts = reg.verified_countries
+      .map((c) => `<option value="${c.country}">${c.country}${c.country === "Pakistan" ? " (5 Local Sites)" : ""}</option>`)
+      .join("");
+    const worldOpts = reg.world_countries
+      .map((name) => `<option value="${name}">${name}</option>`)
+      .join("");
+
+    cSel.innerHTML = `
+      <optgroup label="⚡ Live Government Sensor APIs (10 Countries)">${liveOpts}</optgroup>
+      <optgroup label="📊 Verified National Monitoring Records">${verifiedOpts}</optgroup>
+      <optgroup label="🌍 All Other World Countries">${worldOpts}</optgroup>`;
+
+    // Also keep the form's editable Country datalist comprehensive
+    const cList = document.getElementById("countryOptions");
+    if (cList) {
+      const allNames = [
+        ...reg.live_api_countries.map((c) => c.country),
+        ...reg.verified_countries.map((c) => c.country),
+        ...reg.world_countries,
+      ];
+      cList.innerHTML = [...new Set(allNames)].map((n) => `<option value="${n}"></option>`).join("");
+    }
+
+    cSel.value = "USA";
+    updateStationDropdown("USA");
+    cSel.addEventListener("change", () => {
+      updateStationDropdown(cSel.value);
+      document.getElementById("f-country").value = cSel.value;
+    });
+  }
+
+  async function fetchSelectedStation() {
+    const cSel = document.getElementById("stationCountrySelect");
+    const stSel = document.getElementById("stationSelect");
+    const btn = document.getElementById("fetchStationBtn");
+    const banner = document.getElementById("liveFeedBanner");
+    if (!cSel || !stSel) return;
+
+    const country = cSel.value;
+    const stationId = stSel.value;
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "Fetching (20s max)...";
+    activeGroundTruth = null;
+
+    try {
+      const qs = new URLSearchParams({ country, station_id: stationId });
+      const resp = await fetch(`${API_BASE}/api/fetch-station?${qs.toString()}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Unable to fetch station data.");
+
+      const p = data.parameters || {};
+      document.getElementById("f-country").value = data.country || country;
+      const wbSel = document.getElementById("f-waterbody");
+      if (data.waterbody_type && [...wbSel.options].some((o) => o.value === data.waterbody_type)) {
+        wbSel.value = data.waterbody_type;
+      }
+      document.getElementById("f-year").value = p.Year ?? 2020;
+      document.getElementById("f-month").value = String(p.Month ?? 6);
+      document.getElementById("f-orthophosphate").value = p["Orthophosphate (mg/l)"] ?? 0.03;
+      document.getElementById("f-ammonia").value = p["Ammonia (mg/l)"] ?? 0.08;
+      document.getElementById("f-bod").value = p["Biochemical Oxygen Demand (mg/l)"] ?? 2.0;
+      document.getElementById("f-do").value = p["Dissolved Oxygen (mg/l)"] ?? 8.4;
+      document.getElementById("f-ph").value = p["pH (ph units)"] ?? 7.5;
+      document.getElementById("f-temperature").value = p["Temperature (cel)"] ?? 14.5;
+      document.getElementById("f-nitrogen").value = p["Nitrogen (mg/l)"] ?? 0.9;
+      document.getElementById("f-nitrate").value = p["Nitrate (mg/l)"] ?? 3.2;
+
+      banner.classList.remove("hidden", "live-api-banner", "fallback-api-banner");
+      if (data.mode === "LIVE_API") {
+        banner.classList.add("live-api-banner");
+        banner.innerHTML = `
+          <div class="flex items-center gap-2 font-bold tracking-wide">
+            <span class="pulse-dot text-emerald-400"></span>
+            <span>LIVE FETCHED FROM ${data.agency.toUpperCase()} — ${data.fetched_at}</span>
+          </div>
+          <span class="text-[11px] opacity-90">${data.live_parameters.length} live sensor · ${data.baseline_filled.length} baseline-filled</span>`;
+      } else {
+        banner.classList.add("fallback-api-banner");
+        banner.innerHTML = `
+          <div class="flex items-center gap-2 font-semibold">
+            <i data-lucide="database" class="w-3.5 h-3.5 text-amber-300"></i>
+            <span>VERIFIED BASELINE — ${data.station_name} (${data.agency})</span>
+          </div>
+          <span class="text-[11px] opacity-85">${data.status_note}</span>`;
+      }
+      if (window.lucide) lucide.createIcons();
+      await runPrediction();
+    } catch (err) {
+      banner.classList.remove("hidden", "live-api-banner");
+      banner.classList.add("fallback-api-banner");
+      banner.textContent = `Fetch error: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+
+  document.getElementById("fetchStationBtn")?.addEventListener("click", fetchSelectedStation);
+
+  // -------------------------------------------------------------------------
+  // Interactive Dataset Ground-Truth Explorer (Cascading Filters)
+  // -------------------------------------------------------------------------
+  function refreshGtDropdowns() {
+    const cVal = document.getElementById("gtCountryFilter")?.value || "All";
+    const wVal = document.getElementById("gtWaterbodyFilter")?.value || "All";
+    const yVal = document.getElementById("gtYearFilter")?.value || "All";
+    const sSel = document.getElementById("gtSampleSelect");
+    if (!sSel) return;
+
+    const filtered = groundTruthSamples.filter((r) => {
+      if (cVal !== "All" && r.Country !== cVal) return false;
+      if (wVal !== "All" && r["Waterbody Type"] !== wVal) return false;
+      if (yVal !== "All" && String(r.Year) !== yVal) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      sSel.innerHTML = `<option value="">No records match filters (${groundTruthSamples.length} total)</option>`;
+      return;
+    }
+
+    sSel.innerHTML =
+      `<option value="">Select record (${filtered.length} match${filtered.length === 1 ? "" : "es"})…</option>` +
+      filtered
+        .map(
+          (r) =>
+            `<option value="${r.id}">[${r.Year}] ${r.station} — ${r.ground_truth}</option>`
+        )
+        .join("");
+  }
+
+  function populateGroundTruthExplorer(gtData) {
+    if (!gtData || !Array.isArray(gtData.samples)) return;
+    groundTruthSamples = gtData.samples;
+
+    const cSel = document.getElementById("gtCountryFilter");
+    const wSel = document.getElementById("gtWaterbodyFilter");
+    const ySel = document.getElementById("gtYearFilter");
+    const sSel = document.getElementById("gtSampleSelect");
+    if (!cSel || !wSel || !ySel || !sSel) return;
+
+    cSel.innerHTML = (gtData.countries || ["All"])
+      .map((c) => `<option value="${c}">${c === "All" ? "All Countries" : c}</option>`)
+      .join("");
+    wSel.innerHTML = (gtData.waterbody_types || ["All"])
+      .map((w) => `<option value="${w}">${w === "All" ? "All Types" : w}</option>`)
+      .join("");
+    ySel.innerHTML =
+      `<option value="All">All Years (2000–2020)</option>` +
+      (gtData.years || []).map((y) => `<option value="${y}">${y}</option>`).join("");
+
+    [cSel, wSel, ySel].forEach((el) => el.addEventListener("change", refreshGtDropdowns));
+    sSel.addEventListener("change", () => {
+      const rec = groundTruthSamples.find((r) => r.id === sSel.value);
+      if (!rec) return;
+      activeGroundTruth = rec.ground_truth;
+      document.getElementById("customPlaceInput").value = rec.station;
+      document.getElementById("f-country").value = rec.model_country || rec.Country;
+      const wbSel = document.getElementById("f-waterbody");
+      if ([...wbSel.options].some((o) => o.value === rec["Waterbody Type"])) {
+        wbSel.value = rec["Waterbody Type"];
+      }
+      document.getElementById("f-year").value = rec.Year;
+      document.getElementById("f-month").value = String(rec.Month);
+      document.getElementById("f-orthophosphate").value = rec["Orthophosphate (mg/l)"];
+      document.getElementById("f-ammonia").value = rec["Ammonia (mg/l)"];
+      document.getElementById("f-bod").value = rec["Biochemical Oxygen Demand (mg/l)"];
+      document.getElementById("f-do").value = rec["Dissolved Oxygen (mg/l)"];
+      document.getElementById("f-ph").value = rec["pH (ph units)"];
+      document.getElementById("f-temperature").value = rec["Temperature (cel)"];
+      document.getElementById("f-nitrogen").value = rec["Nitrogen (mg/l)"];
+      document.getElementById("f-nitrate").value = rec["Nitrate (mg/l)"];
+      runPrediction();
+    });
+
+    refreshGtDropdowns();
+  }
+
+  // Saved Custom Samples (localStorage)
+  function readSavedSamples() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SAVED_SAMPLES_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeSavedSamples(list) {
+    try {
+      localStorage.setItem(SAVED_SAMPLES_KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  function renderSavedSamples() {
+    const bar = document.getElementById("savedSamplesBar");
+    const listEl = document.getElementById("savedSamplesList");
+    if (!bar || !listEl) return;
+    const samples = readSavedSamples();
+    if (!samples.length) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    listEl.innerHTML = samples
+      .map(
+        (s, i) => `
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700 text-xs">
+          <button type="button" class="text-cyan-300 hover:text-white font-medium cursor-pointer" data-load-saved="${i}">
+            ${s.label} <span class="text-slate-500">(${s.country})</span>
+          </button>
+          <button type="button" class="text-slate-500 hover:text-rose-400 cursor-pointer ml-1" data-del-saved="${i}" title="Remove saved sample">×</button>
+        </div>`
+      )
+      .join("");
+
+    listEl.querySelectorAll("[data-load-saved]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = readSavedSamples()[Number(btn.dataset.loadSaved)];
+        if (!s) return;
+        document.getElementById("customPlaceInput").value = s.label;
+        document.getElementById("f-country").value = s.country;
+        document.getElementById("f-waterbody").value = s.waterbody;
+        document.getElementById("f-year").value = s.year;
+        document.getElementById("f-month").value = s.month;
+        document.getElementById("f-orthophosphate").value = s.orthophosphate;
+        document.getElementById("f-ammonia").value = s.ammonia;
+        document.getElementById("f-bod").value = s.bod;
+        document.getElementById("f-do").value = s.do;
+        document.getElementById("f-ph").value = s.ph;
+        document.getElementById("f-temperature").value = s.temperature;
+        document.getElementById("f-nitrogen").value = s.nitrogen;
+        document.getElementById("f-nitrate").value = s.nitrate;
+        runPrediction();
+      });
+    });
+
+    listEl.querySelectorAll("[data-del-saved]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const arr = readSavedSamples();
+        arr.splice(Number(btn.dataset.delSaved), 1);
+        writeSavedSamples(arr);
+        renderSavedSamples();
+      });
+    });
+  }
+
+  document.getElementById("saveCustomSampleBtn")?.addEventListener("click", () => {
+    const form = document.getElementById("predictionForm");
+    const label = (document.getElementById("customPlaceInput").value || "").trim();
+    const statusMsg = document.getElementById("predictStatusMsg");
+    if (!label) {
+      statusMsg.textContent = "Enter a Custom Place / Station Name before saving.";
+      statusMsg.className = "text-xs text-amber-300";
+      document.getElementById("customPlaceInput").focus();
+      return;
+    }
+    if (!form.reportValidity()) return;
+
+    const sample = {
+      label,
+      country: document.getElementById("f-country").value.trim(),
+      waterbody: document.getElementById("f-waterbody").value,
+      year: Number(document.getElementById("f-year").value),
+      month: Number(document.getElementById("f-month").value),
+      orthophosphate: Number(document.getElementById("f-orthophosphate").value),
+      ammonia: Number(document.getElementById("f-ammonia").value),
+      bod: Number(document.getElementById("f-bod").value),
+      do: Number(document.getElementById("f-do").value),
+      ph: Number(document.getElementById("f-ph").value),
+      temperature: Number(document.getElementById("f-temperature").value),
+      nitrogen: Number(document.getElementById("f-nitrogen").value),
+      nitrate: Number(document.getElementById("f-nitrate").value),
+    };
+    const arr = readSavedSamples().filter((item) => item.label.toLowerCase() !== label.toLowerCase());
+    arr.unshift(sample);
+    writeSavedSamples(arr.slice(0, 12));
+    renderSavedSamples();
+    statusMsg.textContent = `Saved custom sample "${label}" to browser storage.`;
+    statusMsg.className = "text-xs text-cyan-300";
+  });
+
+  // -------------------------------------------------------------------------
+  // Batch CSV Evaluation Panel
+  // -------------------------------------------------------------------------
+  function renderBatchDistributionChart(dist) {
+    if (!dist) return;
+    destroyChart("batchDist");
+    charts.batchDist = new Chart(document.getElementById("batchDistChart"), {
+      type: "bar",
+      data: {
+        labels: QUALITY_ORDER,
+        datasets: [
+          {
+            label: "Samples",
+            data: QUALITY_ORDER.map((c) => dist[c] || 0),
+            backgroundColor: QUALITY_ORDER.map((c) => `${QUALITY_STYLE[c].hex}cc`),
+            borderColor: QUALITY_ORDER.map((c) => QUALITY_STYLE[c].hex),
+            borderWidth: 1.5,
+            borderRadius: 8,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: "rgba(148,163,184,0.1)" } },
+          x: { grid: { display: false } },
+        },
+      },
+    });
+  }
+
+  async function runBatchCsvText(csvText, sourceLabel) {
+    const status = document.getElementById("batchStatusMsg");
+    const wrap = document.getElementById("batchResultsWrap");
+    status.classList.remove("hidden");
+    status.className = "text-xs rounded-xl px-4 py-2.5 bg-cyan-500/15 border border-cyan-400/35 text-cyan-200";
+    status.textContent = `Running batch inference on "${sourceLabel}"...`;
+
+    try {
+      const resp = await fetch(`${API_BASE}/api/predict-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv_text: csvText }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Batch prediction failed.");
+
+      lastBatchCsv = data.output_csv || "";
+      lastBatchDist = data.class_distribution;
+
+      const topClass = QUALITY_ORDER.reduce(
+        (best, cls) => ((data.class_distribution[cls] || 0) > (data.class_distribution[best] || 0) ? cls : best),
+        "Excellent"
+      );
+      const accDisplay = data.accuracy_pct !== null ? `${data.accuracy_pct.toFixed(1)}%` : "N/A";
+      const mismatchCount =
+        typeof data.mismatched_count === "number"
+          ? data.mismatched_count
+          : data.labeled_count - data.correct_count;
+      const accSub =
+        data.labeled_count > 0
+          ? `${data.correct_count} / ${data.labeled_count} Matched · ${mismatchCount} Mismatched`
+          : "No ground-truth column";
+
+      document.getElementById("batchKpiCards").innerHTML = `
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10.5px] uppercase tracking-wider text-slate-400">Total Rows</div>
+          <div class="text-2xl font-extrabold font-mono-num text-white mt-1">${fmtInt(data.total_rows)}</div>
+          <div class="text-[10.5px] text-slate-400 mt-0.5">${fmtInt(data.processed)} processed · ${data.failed} skipped</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 border-emerald-500/30">
+          <div class="text-[10.5px] uppercase tracking-wider text-emerald-300">Live Validation Accuracy</div>
+          <div class="text-2xl font-extrabold font-mono-num text-emerald-300 mt-1">${accDisplay}</div>
+          <div class="text-[10.5px] text-slate-400 mt-0.5">vs. true CCME_WQI labels</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4 border-cyan-500/25">
+          <div class="text-[10.5px] uppercase tracking-wider text-cyan-300">Matched vs. Mismatched</div>
+          <div class="text-xl sm:text-2xl font-extrabold font-mono-num text-cyan-300 mt-1">${data.labeled_count > 0 ? `${data.correct_count} / ${data.labeled_count}` : "—"}</div>
+          <div class="text-[10.5px] text-slate-400 mt-0.5">${accSub}</div>
+        </div>
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[10.5px] uppercase tracking-wider text-slate-400">Top Predicted Class</div>
+          <div class="text-2xl font-extrabold mt-1 ${(QUALITY_STYLE[topClass] || {}).text || "text-white"}">${topClass}</div>
+          <div class="text-[10.5px] text-slate-400 mt-0.5">${data.class_distribution[topClass] || 0} samples</div>
+        </div>`;
+
+      document.getElementById("batchTableBody").innerHTML = data.results
+        .map((r) => {
+          const st = QUALITY_STYLE[r.prediction] || QUALITY_STYLE.Fair;
+          const actualCell = r.actual
+            ? `<span class="${r.match ? "text-emerald-300" : "text-rose-300"} font-semibold">${r.actual} ${r.match ? "✓" : "✗"}</span>`
+            : `<span class="text-slate-500">—</span>`;
+          return `
+            <tr class="hover:bg-slate-800/35">
+              <td class="py-2.5 px-2 font-mono-num text-slate-500">${r.row}</td>
+              <td class="py-2.5 px-2 font-semibold text-slate-200">${r.station}</td>
+              <td class="py-2.5 px-2 text-slate-300">${r.country}</td>
+              <td class="py-2.5 px-2 font-mono-num text-slate-400">${r.orthophosphate} / ${r.ammonia}</td>
+              <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${st.badge}">${r.prediction}</span></td>
+              <td class="py-2.5 px-2 font-mono-num text-slate-200">${(r.confidence * 100).toFixed(1)}%</td>
+              <td class="py-2.5 px-2 text-right">${actualCell}</td>
+            </tr>`;
+        })
+        .join("");
+
+      wrap.classList.remove("hidden");
+      renderBatchDistributionChart(lastBatchDist);
+      status.className = "text-xs rounded-xl px-4 py-2.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-200";
+      status.textContent = `Completed batch evaluation for ${data.processed} sample(s) from "${sourceLabel}".`;
+    } catch (err) {
+      status.className = "text-xs rounded-xl px-4 py-2.5 bg-rose-500/15 border border-rose-400/35 text-rose-200";
+      status.textContent = `Error: ${err.message}`;
+    }
+  }
+
+  document.getElementById("batchFileInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    await runBatchCsvText(text, file.name);
+  });
+
+  const dropzone = document.getElementById("batchDropzone");
+  if (dropzone) {
+    ["dragenter", "dragover"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("border-teal-400");
+      })
+    );
+    ["dragleave", "drop"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("border-teal-400");
+      })
+    );
+    dropzone.addEventListener("drop", async (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      await runBatchCsvText(text, file.name);
+    });
+  }
+
+  document.getElementById("runSampleBatchBtn")?.addEventListener("click", async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/api/batch-template`);
+      const text = await resp.text();
+      await runBatchCsvText(text, "aquasense_validation_50_rows.csv");
+    } catch (err) {
+      const status = document.getElementById("batchStatusMsg");
+      status.classList.remove("hidden");
+      status.textContent = `Failed to load sample CSV: ${err.message}`;
+    }
+  });
+
+  document.getElementById("downloadBatchCsvBtn")?.addEventListener("click", () => {
+    if (!lastBatchCsv) return;
+    const blob = new Blob([lastBatchCsv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aquasense_batch_predictions.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
 
   async function runPrediction() {
     const form = document.getElementById("predictionForm");
@@ -500,8 +1081,12 @@
 
   document.getElementById("resetFormBtn").addEventListener("click", () => {
     setTimeout(() => {
+      activeGroundTruth = null;
       document.getElementById("resultEmpty").classList.remove("hidden");
       document.getElementById("resultPanel").classList.add("hidden");
+      document.getElementById("groundTruthBadge")?.classList.add("hidden");
+      document.getElementById("diagnosticsPanel")?.classList.add("hidden");
+      document.getElementById("liveFeedBanner")?.classList.add("hidden");
       const msg = document.getElementById("predictStatusMsg");
       msg.textContent = "Inputs cleared — ready for classification";
       msg.className = "text-xs text-slate-400";
@@ -942,6 +1527,7 @@
   function renderActiveSectionCharts() {
     if (!overviewData) return;
     if (activeSection === "overview") renderOverview();
+    else if (activeSection === "batch" && lastBatchDist) renderBatchDistributionChart(lastBatchDist);
     else if (activeSection === "models") renderModels();
     else if (activeSection === "roc") renderRoc();
     else if (activeSection === "matrix") renderConfusionMatrix();
@@ -959,14 +1545,18 @@
     const heroDot = document.getElementById("heroApiDot");
 
     try {
-      const [healthRes, overviewRes] = await Promise.all([
+      const [healthRes, overviewRes, stationsRes, gtRes] = await Promise.all([
         fetch(`${API_BASE}/api/health`),
         fetch(`${API_BASE}/api/overview`),
+        fetch(`${API_BASE}/api/stations`),
+        fetch(`${API_BASE}/api/ground-truth-samples`),
       ]);
       if (!healthRes.ok || !overviewRes.ok) throw new Error("API returned non-OK status");
 
       const health = await healthRes.json();
       overviewData = await overviewRes.json();
+      const stationsData = stationsRes.ok ? await stationsRes.json() : null;
+      const gtData = gtRes.ok ? await gtRes.json() : null;
 
       sidebarBadge.innerHTML = `<span class="pulse-dot text-emerald-400"></span> Online`;
       sidebarBadge.className = "inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300";
@@ -976,10 +1566,13 @@
       document.getElementById("heroAccBadge").textContent = `${(health.validation_accuracy * 100).toFixed(2)}%`;
       const metaEl = document.getElementById("sidebarEngineMeta");
       if (metaEl && health.sklearn_version) {
-        metaEl.innerHTML = `FastAPI · scikit-learn ${health.sklearn_version}<br />Target: <span class="text-slate-300">CCME_WQI (5 Classes)</span>`;
+        metaEl.innerHTML = `FastAPI · scikit-learn ${health.sklearn_version}<br />10 Live APIs · <span class="text-slate-300">CCME_WQI</span>`;
       }
 
       populateSelects(health.countries, health.waterbody_types);
+      if (stationsData) populateStationControls(stationsData);
+      if (gtData) populateGroundTruthExplorer(gtData);
+      renderSavedSamples();
       renderOverview();
       // Pre-render confusion matrix data structure silently
       renderModels();

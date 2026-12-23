@@ -91,6 +91,11 @@
             <span class="flex-1">Live Prediction</span>
             <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30">LIVE</span>
           </button>
+          <button class="nav-btn" data-section="batch">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 shrink-0"></i>
+            <span class="flex-1">Batch CSV Testing</span>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">CSV</span>
+          </button>
           <button class="nav-btn" data-section="models">
             <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
             <span>Model Comparison</span>
@@ -386,7 +391,7 @@
                 Live Water Quality Classifier
               </h2>
               <p class="text-xs text-slate-400 mt-0.5">
-                Enter all 12 training features or load a realistic sample preset to run instant inference via <span class="font-mono-num text-teal-300">POST /api/predict</span>.
+                Connect to <span class="text-emerald-300 font-semibold">10 live government APIs</span>, load Pakistan &amp; global records, or enter custom measurements for <span class="font-mono-num text-teal-300">POST /api/predict</span>.
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -406,6 +411,96 @@
             </div>
           </div>
 
+          <!-- Live Government Sensor Feed & Station Loader -->
+          <div class="glass-card-static rounded-2xl p-5 space-y-4 border-teal-500/20">
+            <div class="flex flex-col lg:flex-row lg:items-end gap-3.5">
+              <div class="flex-1 min-w-[220px]">
+                <label for="stationCountrySelect" class="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <i data-lucide="globe" class="w-3.5 h-3.5 text-teal-400"></i>
+                  Monitoring Source / Country
+                </label>
+                <select id="stationCountrySelect" class="aqua-input"></select>
+              </div>
+              <div class="flex-1 min-w-[240px]">
+                <label for="stationSelect" class="block text-xs font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5 text-cyan-400"></i>
+                  Station / Monitoring Site
+                </label>
+                <select id="stationSelect" class="aqua-input"></select>
+              </div>
+              <button id="fetchStationBtn" type="button" class="btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm cursor-pointer shrink-0">
+                <i data-lucide="radio" class="w-4 h-4"></i>
+                Fetch Live / Load Station
+              </button>
+            </div>
+
+            <!-- Live API vs Verified Fallback Status Banner -->
+            <div id="liveFeedBanner" class="hidden rounded-xl px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"></div>
+
+            <!-- Interactive Dataset Ground-Truth Explorer (Cascading Filters) -->
+            <div class="pt-4 border-t border-slate-800/80 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                  <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                  Dataset Ground-Truth Explorer (28 Real Rows · 2000–2020 + Pakistan Published Studies)
+                </div>
+                <span class="text-[10.5px] font-mono-num text-slate-400">Select to auto-fill &amp; verify against actual CCME_WQI</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label for="gtCountryFilter" class="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Country</label>
+                  <select id="gtCountryFilter" class="aqua-input text-xs py-2">
+                    <option value="All">All Countries</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="gtWaterbodyFilter" class="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Waterbody Type</label>
+                  <select id="gtWaterbodyFilter" class="aqua-input text-xs py-2">
+                    <option value="All">All Types</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="gtYearFilter" class="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Year</label>
+                  <select id="gtYearFilter" class="aqua-input text-xs py-2 font-mono-num">
+                    <option value="All">All Years</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="gtSampleSelect" class="block text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Dataset Record</label>
+                  <select id="gtSampleSelect" class="aqua-input text-xs py-2">
+                    <option value="">Choose a real record…</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Station Save Bar (localStorage) -->
+            <div class="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div class="flex-1">
+                <input
+                  id="customPlaceInput"
+                  type="text"
+                  maxlength="80"
+                  placeholder="Custom Place / Station Name (e.g. Margalla Stream F-6, Islamabad)"
+                  class="aqua-input text-xs py-2"
+                />
+              </div>
+              <button id="saveCustomSampleBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-cyan-200 bg-cyan-500/15 border border-cyan-400/35 hover:bg-cyan-500/25 transition cursor-pointer shrink-0">
+                <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+                Save Custom Sample
+              </button>
+            </div>
+
+            <!-- Saved Custom Samples List -->
+            <div id="savedSamplesBar" class="hidden space-y-2">
+              <div class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <i data-lucide="bookmark" class="w-3 h-3 text-teal-400"></i>
+                Saved Custom Samples (Browser LocalStorage)
+              </div>
+              <div id="savedSamplesList" class="flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <!-- 3-Column Grouped Form -->
             <form id="predictionForm" class="glass-card-static rounded-2xl p-6 xl:col-span-8 space-y-6">
@@ -419,7 +514,7 @@
 
                   <div>
                     <label for="f-country" class="block text-xs font-medium text-slate-300 mb-1.5">
-                      Country <span class="text-slate-500 font-normal">(select or type custom)</span>
+                      Country <span class="text-slate-500 font-normal">(editable)</span>
                     </label>
                     <input
                       id="f-country"
@@ -450,8 +545,8 @@
                   </div>
 
                   <div>
-                    <label for="f-year" class="block text-xs font-medium text-slate-300 mb-1.5">Year <span class="text-slate-500 font-normal">(1953–2020)</span></label>
-                    <input id="f-year" type="number" min="1953" max="2020" step="1" value="2020" class="aqua-input font-mono-num" required />
+                    <label for="f-year" class="block text-xs font-medium text-slate-300 mb-1.5">Year <span class="text-slate-500 font-normal">(1953–2030)</span></label>
+                    <input id="f-year" type="number" min="1953" max="2030" step="1" value="2020" class="aqua-input font-mono-num" required />
                   </div>
 
                   <div>
@@ -576,7 +671,7 @@
                   </div>
                   <h4 class="text-sm font-bold text-white">Awaiting Sample Input</h4>
                   <p class="text-xs text-slate-400 mt-1.5 max-w-[240px] mx-auto leading-relaxed">
-                    Choose a 1-click preset above or enter measurements and click <strong class="text-slate-200">Analyze Water Sample</strong>.
+                    Fetch a live station, choose a 1-click preset, or enter measurements and click <strong class="text-slate-200">Analyze Water Sample</strong>.
                   </p>
                 </div>
 
@@ -611,6 +706,7 @@
                       </div>
                     </div>
                     <p id="resultScoreRange" class="text-[11px] font-mono-num text-slate-400 mt-1">—</p>
+                    <div id="groundTruthBadge" class="hidden mt-2.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-center"></div>
                   </div>
 
                   <!-- Advisory Summary -->
@@ -635,6 +731,128 @@
                 <span>Model predictions reflect historical CCME_WQI labels and do not substitute certified laboratory safety testing.</span>
               </div>
             </aside>
+          </div>
+
+          <!-- Parameter Diagnostic Breakdown (Explainable AI) -->
+          <article id="diagnosticsPanel" class="hidden glass-card-static rounded-2xl p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                  <i data-lucide="microscope" class="w-4 h-4 text-teal-400"></i>
+                  Parameter Diagnostic Breakdown (Explainable AI)
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Highlights optimal vs. elevated/critical parameters — spotlighting <strong class="text-emerald-300">Orthophosphate</strong>, <strong class="text-teal-300">Ammonia</strong>, <strong class="text-cyan-300">BOD</strong>, and <strong class="text-sky-300">Dissolved Oxygen</strong>.
+                </p>
+              </div>
+              <div id="diagnosticsCounts" class="flex flex-wrap items-center gap-2 text-[11px] font-semibold"></div>
+            </div>
+            <div id="diagnosticsGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"></div>
+          </article>
+        </section>
+
+        <!-- ============================================================
+             BATCH CSV EVALUATION PANEL
+             ============================================================ -->
+        <section id="section-batch" class="view-section space-y-6">
+          <div class="glass-card-static rounded-2xl p-6 space-y-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                  <i data-lucide="file-spreadsheet" class="w-5 h-5 text-cyan-400"></i>
+                  Batch CSV Evaluation
+                </h2>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Upload a CSV of water samples to run batch inference via <span class="font-mono-num text-cyan-300">POST /api/predict-batch</span>, inspect class distribution &amp; accuracy, and export results.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="/api/batch-template"
+                  download="aquasense_validation_50_rows.csv"
+                  class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-slate-900 border border-slate-700/80 hover:border-teal-400/50 hover:text-white transition"
+                >
+                  <i data-lucide="download" class="w-3.5 h-3.5 text-teal-400"></i>
+                  Download 50-Row Validation CSV
+                </a>
+                <button
+                  id="runSampleBatchBtn"
+                  type="button"
+                  class="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs cursor-pointer"
+                >
+                  <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                  Run 50-Row Validation Demo
+                </button>
+              </div>
+            </div>
+
+            <!-- Upload Dropzone -->
+            <label
+              id="batchDropzone"
+              for="batchFileInput"
+              class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-700/80 bg-slate-950/50 px-6 py-10 text-center cursor-pointer hover:border-teal-400/60 hover:bg-teal-950/15 transition"
+            >
+              <div class="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-cyan-300 mb-3">
+                <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold text-white">Drop a CSV file here, or click to browse</p>
+              <p class="text-xs text-slate-400 mt-1">
+                Required: 12 feature columns · Optional: <span class="font-mono-num text-slate-300">Station</span> &amp; <span class="font-mono-num text-slate-300">CCME_WQI</span> (for accuracy evaluation)
+              </p>
+              <input id="batchFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+            </label>
+
+            <div id="batchStatusMsg" class="hidden text-xs rounded-xl px-4 py-2.5"></div>
+          </div>
+
+          <!-- Batch Results Section -->
+          <div id="batchResultsWrap" class="hidden space-y-6">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4" id="batchKpiCards"></div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <article class="glass-card rounded-2xl p-6 lg:col-span-5">
+                <div class="mb-4">
+                  <h3 class="text-base font-bold text-white">Predicted Class Distribution</h3>
+                  <p class="text-xs text-slate-400 mt-0.5">Breakdown across uploaded batch samples</p>
+                </div>
+                <div class="chart-box" style="height: 260px;">
+                  <canvas id="batchDistChart"></canvas>
+                </div>
+              </article>
+
+              <article class="glass-card rounded-2xl p-6 lg:col-span-7 flex flex-col justify-between overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h3 class="text-base font-bold text-white">Prediction Preview</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Showing classified samples and ground-truth comparisons</p>
+                  </div>
+                  <button
+                    id="downloadBatchCsvBtn"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-200 bg-emerald-500/15 border border-emerald-400/35 hover:bg-emerald-500/25 transition cursor-pointer"
+                  >
+                    <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                    Download Predicted CSV
+                  </button>
+                </div>
+                <div class="overflow-x-auto max-h-[300px]">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead class="sticky top-0 bg-slate-950/95">
+                      <tr class="border-b border-slate-800 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                        <th class="py-2.5 px-2">#</th>
+                        <th class="py-2.5 px-2">Station</th>
+                        <th class="py-2.5 px-2">Country</th>
+                        <th class="py-2.5 px-2">PO₄³⁻ / NH₃</th>
+                        <th class="py-2.5 px-2">Predicted</th>
+                        <th class="py-2.5 px-2">Conf.</th>
+                        <th class="py-2.5 px-2 text-right">Actual</th>
+                      </tr>
+                    </thead>
+                    <tbody id="batchTableBody" class="divide-y divide-slate-800/70"></tbody>
+                  </table>
+                </div>
+              </article>
+            </div>
           </div>
         </section>
 
